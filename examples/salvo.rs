@@ -7,8 +7,8 @@ async fn main() -> Result<(), std::io::Error> {
     .push(Router::with_path("dist/<**>").get(static_embed))
     .push(Router::with_path("/<**>").get(static_embed));
 
-  let listener = TcpListener::bind("127.0.0.1:3000");
-  Server::new(listener).serve(router).await;
+  let acceptor = TcpListener::new("127.0.0.1:3000").bind().await;
+  Server::new(acceptor).serve(router).await;
   Ok(())
 }
 
@@ -16,9 +16,9 @@ async fn main() -> Result<(), std::io::Error> {
 #[folder = "examples/public/"]
 struct Asset;
 
-#[fn_handler]
+#[handler]
 async fn static_embed(req: &mut Request, res: &mut Response) {
-  let mut path: String = req.get_param("**").unwrap_or_default();
+  let mut path: String = req.param("**").unwrap_or_default();
   if path.is_empty() {
     path = "index.html".into();
   }
@@ -33,7 +33,7 @@ async fn static_embed(req: &mut Request, res: &mut Response) {
         .map(|etag| etag.to_str().unwrap_or("000000").eq(&hash))
         .unwrap_or(false)
       {
-        res.set_status_code(StatusCode::NOT_MODIFIED);
+        res.status_code(StatusCode::NOT_MODIFIED);
         return;
       }
 
@@ -41,8 +41,11 @@ async fn static_embed(req: &mut Request, res: &mut Response) {
       let body: Vec<u8> = content.data.into();
       let mime = mime_guess::from_path(path).first_or_octet_stream();
       res.headers_mut().insert(header::ETAG, hash.parse().unwrap());
-      res.render_binary(mime.as_ref().parse().unwrap(), &body);
+      res.headers_mut().insert(header::CONTENT_TYPE, mime.as_ref().parse().unwrap());
+      res.write_body(body).unwrap();
     }
-    None => res.set_status_code(StatusCode::NOT_FOUND),
+    None => {
+      res.status_code(StatusCode::NOT_FOUND);
+    }
   }
 }
